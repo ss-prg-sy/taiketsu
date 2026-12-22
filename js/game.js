@@ -111,7 +111,7 @@ function cpuWaryText() {
   const odds = cpuPitchOdds(), top = Math.max(...odds), list = [];
   if (top >= 0.6) list.push(`「${PITCHES[odds.indexOf(top)].name}」`);
   if (cpuCourseHabit().rate >= 0.6) list.push('いつものコース');
-  return list.length ? `⚠ CPUは${list.join('と')}を警戒中。裏をかこう` : '';
+  return list.length ? `CPUは${list.join('と')}を警戒中。裏をかこう` : '';
 }
 
 function cpuGuess() {
@@ -594,8 +594,8 @@ function endGame(sayonara) {
   show('panel', false); show('guessPanel', false);
   const win = runs[0] > runs[1] ? 0 : 1;
   let title;
-  if (mode === 1) title = win === 0 ? '🎉 あなたの勝ち！' : '😢 あなたの負け…';
-  else title = `🎉 ${teamName(win)} の勝ち！`;
+  if (mode === 1) title = win === 0 ? 'あなたの勝ち！' : 'あなたの負け…';
+  else title = `${teamName(win)} の勝ち！`;
   document.getElementById('endTitle').textContent = title;
   document.getElementById('endScore').textContent = `${teamName(0)} ${runs[0]} － ${runs[1]} ${teamName(1)}`;
   document.getElementById('endSub').textContent =

@@ -36,8 +36,28 @@ function tag(text, x, y) {
   ctx.fillText(text, x, y + 0.5);
 }
 
+// 光や影のぼかしは重いので、最初に1回だけ描いてとっておき、毎フレームはそれを貼るだけにする
+//   draw(g)＝左上を (0,0) として描く。pad＝ぼかしがはみ出す分
+const stamps = new Map();
+function stamp(key, x, y, w, h, pad, draw) {
+  const id = key + '|' + DPR;
+  let c = stamps.get(id);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = Math.ceil((w + pad * 2) * DPR); c.height = Math.ceil((h + pad * 2) * DPR);
+    const g = c.getContext('2d');
+    g.scale(DPR, DPR); g.translate(pad, pad);
+    draw(g);
+    stamps.set(id, c);
+  }
+  ctx.drawImage(c, x - pad, y - pad, c.width / DPR, c.height / DPR);
+}
+
 // つやのある黒いパネル（スコアボード・カウント表示）
 function glossPanel(x, y, w, h, rad) {
+  stamp(`panel${w}x${h}`, x, y, w, h, 16, g => paintGloss(g, 0, 0, w, h, rad));
+}
+function paintGloss(ctx, x, y, w, h, rad) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
   const g = ctx.createLinearGradient(0, y, 0, y + h);
@@ -68,13 +88,13 @@ function zoneScale() { return (zoneScreenBox().x1 - zoneScreenBox().x0) / AIM_W;
 function drawZoneLabel() {
   if (state === 'menu') return;
   const z = zoneScreenBox();
-  ctx.save();
-  ctx.shadowColor = 'rgba(80,255,235,.9)'; ctx.shadowBlur = 10;
-  ctx.fillStyle = '#7ff7ea';
-  ctx.font = '900 13px system-ui, sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-  ctx.fillText('ボールゾーン', (z.x0 + z.x1) / 2, z.y0 - 4);
-  ctx.restore();
+  stamp('zoneLabel', (z.x0 + z.x1) / 2 - 60, z.y0 - 24, 120, 20, 16, g => {
+    g.shadowColor = 'rgba(80,255,235,.9)'; g.shadowBlur = 10;
+    g.fillStyle = '#7ff7ea';
+    g.font = '900 13px system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'bottom';
+    g.fillText('ボールゾーン', 60, 20);
+  });
 }
 
 // 右（左打ちのときは左）のカウント表示：ゾーンの横に出す

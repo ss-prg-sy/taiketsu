@@ -7,9 +7,8 @@ const UP3 = new V3(0, 1, 0);
 // ---------------- 画面の準備 ----------------
 const cv3 = /** @type {HTMLCanvasElement} */ (document.getElementById('c3'));
 const renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x2a2d6e, 90, 260);
@@ -63,11 +62,12 @@ const dirtTex = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#9a5432'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 6000; i++) { g.fillStyle = rnd3() < 0.5 ? 'rgba(60,20,8,.25)' : 'rgba(255,200,160,.15)'; g.fillRect(rnd3() * w, rnd3() * h, 1.5, 1.5); }
 }, [10, 10]);
+// 画面の大部分をしめる地面や客席は、つやのない軽い塗り方（Lambert）にする
 const M3 = {
-  grass: new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 }),
-  dirt: new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 }),
+  grass: new THREE.MeshLambertMaterial({ map: grassTex }),
+  dirt: new THREE.MeshLambertMaterial({ map: dirtTex }),
   chalk: new THREE.MeshBasicMaterial({ color: 0xf5f2ea }),
-  wall: new THREE.MeshStandardMaterial({ color: 0x1d4f4a, roughness: 0.8, side: THREE.DoubleSide }),
+  wall: new THREE.MeshLambertMaterial({ color: 0x1d4f4a, side: THREE.DoubleSide }),
   yellow: new THREE.MeshBasicMaterial({ color: 0xf2d03b, side: THREE.DoubleSide }),
 };
 function flat(geo, m, y = 0) {
@@ -100,7 +100,7 @@ function chalkLine(x1, z1, x2, z2, w = 0.08) {
   m.rotation.z = Math.atan2(x2 - x1, z2 - z1);
   return m;
 }
-const foulLines = [chalkLine(0.94, 0.94, 67.8, 67.8, 0.12), chalkLine(-0.94, 0.94, -67.8, 67.8, 0.12)];   // バッターボックスの外から始まる。   // フェンス（両翼96m）まで
+const foulLines = [chalkLine(0.94, 0.94, 67.8, 67.8, 0.12), chalkLine(-0.94, 0.94, -67.8, 67.8, 0.12)];   // バッターボックスの外からフェンス（両翼96m）まで
 for (const s of [1, -1]) {
   const x0 = s * 0.35, x1 = s * 1.55;
   chalkLine(x0, -0.9, x1, -0.9); chalkLine(x1, -0.9, x1, 0.9); chalkLine(x1, 0.9, x0, 0.9); chalkLine(x0, 0.9, x0, -0.9);
@@ -129,7 +129,7 @@ const crowdTex = canvasTex(512, 128, (g, w, h) => {
   for (let i = 0; i < 2600; i++) { g.fillStyle = cols[Math.floor(rnd3() * cols.length)]; g.fillRect(rnd3() * w, rnd3() * h, 2, 2.5); }
   g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 4);
 }, [18, 1]);
-const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTex, roughness: 1, side: THREE.DoubleSide, emissive: 0x111833 });
+const crowdMat = new THREE.MeshLambertMaterial({ map: crowdTex, side: THREE.DoubleSide, emissive: 0x111833 });
 for (let k = 0; k < 4; k++) {
   wallAlongFence(4 + k * 9, 7 + k * 9, 0.75 + k * 4, 5.25 + k * 4, Math.PI * 0.62, crowdMat);
 }
@@ -193,9 +193,10 @@ function makeFigure(opts) {
     hair: new THREE.MeshStandardMaterial({ color: 0x2b211d, roughness: 0.8 }),
   };
   const shadow = !!opts.shadow;
+  const low = !!opts.low;                        // 遠くに小さく見える人は、角の数を減らして軽くする
   const mk = (geo, material) => { const x = new THREE.Mesh(geo, material); x.castShadow = shadow; group.add(x); return x; };
-  const seg = (r1, r2, material) => mk(new THREE.CylinderGeometry(r2, r1, 1, 10), material);
-  const ball = (r, material) => mk(new THREE.SphereGeometry(r, 12, 9), material);
+  const seg = (r1, r2, material) => mk(new THREE.CylinderGeometry(r2, r1, 1, low ? 5 : 10), material);
+  const ball = (r, material) => mk(new THREE.SphereGeometry(r, low ? 6 : 12, low ? 4 : 9), material);
   const f = {
     group, m,
     thighA: seg(0.075, 0.09, m.pants), thighB: seg(0.075, 0.09, m.pants),
@@ -204,7 +205,7 @@ function makeFigure(opts) {
     kneeA: ball(0.072, m.pants), kneeB: ball(0.072, m.pants),
     footA: mk(new THREE.BoxGeometry(0.11, 0.08, 0.27), m.shoe), footB: mk(new THREE.BoxGeometry(0.11, 0.08, 0.27), m.shoe),
     hips: ball(0.17, m.pants),
-    torso: mk(new THREE.CylinderGeometry(0.5, 0.42, 1, 14), m.shirt),
+    torso: mk(new THREE.CylinderGeometry(0.5, 0.42, 1, low ? 8 : 14), m.shirt),
     shA: ball(0.075, m.shirt), shB: ball(0.075, m.shirt),
     upperA: seg(0.05, 0.065, m.shirt), upperB: seg(0.05, 0.065, m.shirt),
     foreA: seg(0.035, 0.045, m.skin), foreB: seg(0.035, 0.045, m.skin),
@@ -215,12 +216,12 @@ function makeFigure(opts) {
   };
   f.torso.matrixAutoUpdate = false;
   group.add(f.head);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), m.skin); face.castShadow = shadow; f.head.add(face);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), m.hair); hair.rotation.x = -0.5; hair.position.z = -0.01; f.head.add(hair);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), m.cap); cap.position.y = 0.02; cap.castShadow = shadow; f.head.add(cap);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.015, 16, 1, false, -Math.PI / 2, Math.PI), m.cap);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.11, low ? 8 : 16, low ? 6 : 12), m.skin); face.castShadow = shadow; f.head.add(face);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.112, low ? 8 : 16, low ? 4 : 12, 0, Math.PI * 2, 0, Math.PI * 0.6), m.hair); hair.rotation.x = -0.5; hair.position.z = -0.01; f.head.add(hair);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.125, low ? 8 : 16, low ? 4 : 10, 0, Math.PI * 2, 0, Math.PI * 0.5), m.cap); cap.position.y = 0.02; cap.castShadow = shadow; f.head.add(cap);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.015, low ? 6 : 16, 1, false, -Math.PI / 2, Math.PI), m.cap);
   brim.position.set(0, 0.03, 0.06); f.head.add(brim);
-  if (opts.helmet) { f.flap = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), m.cap); f.flap.position.set(0.1, -0.03, -0.01); f.head.add(f.flap); }
+  if (opts.helmet) { f.flap = new THREE.Mesh(new THREE.SphereGeometry(0.06, low ? 6 : 10, low ? 4 : 8), m.cap); f.flap.position.set(0.1, -0.03, -0.01); f.head.add(f.flap); }
   return f;
 }
 function setTeam(f, team) {
@@ -327,20 +328,60 @@ function pitch3D(p) {
 }
 
 // ---------------- 守備とランナー ----------------
-const fielders3 = [];
-for (let i = 0; i < 7; i++) fielders3.push(makeFigure({ glove: true }));     // 外野3人＋内野4人
-const runners3 = [];
-for (let i = 0; i < 4; i++) runners3.push(makeFigure({ helmet: true }));     // 塁上の走者＋打者走者
+// 遠くに小さく見える人たち。じっとしている人は、同じ部品を全員分まとめて1回で描く（動かないので位置を送り直さなくてよい）。
+// 走っている人は、ふつうに1人ずつ描く（まとめると、毎コマ全部の部品の位置を送り直すことになって、かえって重い）
+//   f.on＝今いるかどうか、f.key＝立っている位置と向き（null＝走っている）
+function makeCrew(n, opts) {
+  const figs = [], parts = [];
+  for (let i = 0; i < n; i++) {
+    const f = makeFigure(opts), list = [];
+    f.group.traverse(o => { if (o.isMesh) list.push(o); });
+    f.on = false; f.shown = '';
+    figs.push(f); parts.push(list);
+  }
+  const light = parts[0].map(p => p.material);
+  const same = new Map(light.map(m => [m, new THREE.MeshLambertMaterial({ color: m.color })]));   // 小さくしか見えないので、軽い塗り方で
+  const inst = parts[0].map((p, k) => {
+    const mat = same.get(light[k]);
+    parts.forEach(list => { list[k].material = mat; });
+    const m = new THREE.InstancedMesh(p.geometry, mat, n);
+    m.frustumCulled = false; scene.add(m);
+    return m;
+  });
+  const m = figs[0].m;
+  return { figs, parts, inst, m: { shirt: same.get(m.shirt), cap: same.get(m.cap) } };
+}
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+// 立っている人が入れ替わったときだけ、部品の位置を送り直す
+function flushCrew(crew) {
+  let any = false, changed = false;
+  crew.figs.forEach((f, i) => {
+    const still = f.on && f.key !== null, want = still ? f.key : 'off';
+    f.group.visible = f.on && !still;
+    any = any || still;
+    if (want === f.shown) return;
+    f.shown = want; changed = true;
+    if (still) f.group.updateMatrixWorld(true);
+    crew.parts[i].forEach((p, k) => crew.inst[k].setMatrixAt(i, still ? p.matrixWorld : NOWHERE));
+  });
+  for (const x of crew.inst) { x.visible = any; if (changed) x.instanceMatrix.needsUpdate = true; }
+}
+const fielderCrew = makeCrew(7, { glove: true, low: true }), fielders3 = fielderCrew.figs;      // 外野3人＋内野4人
+const runnerCrew = makeCrew(4, { helmet: true, low: true }), runners3 = runnerCrew.figs;       // 塁上の走者＋打者走者
 // 2D の引きのカメラで使っていた位置（X＝右が＋、Y＝センター方向）→ 3D
 const wide2world = (X, Y, Z = 0) => new V3(-X, Z, Y);
 function placeFigure(f, pos, faceDir, pose) {
+  // じっと構えているだけなら、前と同じポーズなので計算しない（key が null＝動いている）
+  const key = pose === FP.READY ? [pos.x, pos.z, faceDir.x, faceDir.z].join() : null;
+  f.on = true;
+  if (key !== null && key === f.key) return;
+  f.key = key;
   // 自分の向き（faceDir）で書いたポーズ [横, 上, 前] を 3D に
   const fwd = faceDir.clone().setY(0).normalize();
   const side = new V3().crossVectors(UP3, fwd).multiplyScalar(-1);
   const P = {};
   for (const k in pose) P[k] = pos.clone().addScaledVector(side, pose[k][0]).add(new V3(0, pose[k][1], 0)).addScaledVector(fwd, pose[k][2]);
   applyPose3(f, P, fwd);
-  f.group.visible = true;
 }
 
 // =====================================================================
@@ -354,8 +395,7 @@ function render3D(now) {
 
   // チームの色
   setTeam(batter3, batTeam()); setTeam(pitcher3, fieldTeam());
-  fielders3.forEach(f => setTeam(f, fieldTeam()));
-  runners3.forEach(f => setTeam(f, batTeam()));
+  setTeam(fielderCrew, fieldTeam()); setTeam(runnerCrew, batTeam());
 
   // 投手
   const pp = poseToWorld(pitcherPoseNow(now), pitcherToWorld);
@@ -388,7 +428,7 @@ function render3D(now) {
   });
 
   // ランナー
-  runners3.forEach(f => { f.group.visible = false; });
+  runners3.forEach(f => { f.on = false; });
   if (!replay) {
     let n = 0;
     for (let i = 0; i < 3; i++) {
@@ -414,6 +454,8 @@ function render3D(now) {
       placeFigure(runners3[n++], wide2world(p[0], p[1]), wide2world(b[0] - a[0], b[1] - a[1]), running ? runPose(now / 1000 + n) : FP.READY);
     }
   }
+
+  flushCrew(fielderCrew); flushCrew(runnerCrew);
 
   // ボール
   let ballPos = null;

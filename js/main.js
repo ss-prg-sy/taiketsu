@@ -1,13 +1,37 @@
 // 起動と操作：毎フレームの描画ループ・タップ/キー操作・ボタン
 
 // スマホの細かい画面でもくっきり描く：画面のドットの細かさ（DPR）に合わせて内部の解像度を上げる
-const DPR = Math.min(3, window.devicePixelRatio || 1);
-cv.width = W * DPR;
-cv.height = H * DPR;
+//   重い機種では、動きのなめらかさを優先して細かさを1段ずつ下げる。[文字の画面, 3D の画面] の上限
+const FINENESS = [[3, 2], [2, 1.5], [1.5, 1.2]];
+let DPR = 1, fineness = 0;
+function setFineness(i) {
+  fineness = i;
+  const real = window.devicePixelRatio || 1;
+  DPR = Math.min(FINENESS[i][0], real);
+  cv.width = W * DPR; cv.height = H * DPR;
+  renderer.setPixelRatio(Math.min(FINENESS[i][1], real));
+  resize3();
+}
+setFineness(0);
 
-resize3();
+// 90コマごとに、ふつうのコマの間かく（ミリ秒）を見て決める
+const pace = { last: 0, gaps: [], before: 0, done: false };
+function watchPace(now) {
+  const gap = now - pace.last; pace.last = now;
+  if (pace.done || gap > 250) return;                    // 250ms以上＝ほかのアプリを見ていたなど
+  pace.gaps.push(gap);
+  if (pace.gaps.length < 90) return;
+  const mid = pace.gaps.sort((a, b) => a - b)[45]; pace.gaps = [];
+  if (pace.before && mid > pace.before * 0.9) {          // 下げても速くならない（省エネ設定など）→ 元にもどして、もう変えない
+    setFineness(fineness - 1); pace.done = true; return;
+  }
+  if (mid <= 24) { pace.before = 0; return; }            // 1秒に40コマ以上出ていれば十分
+  if (fineness === FINENESS.length - 1) { pace.done = true; return; }
+  pace.before = mid; setFineness(fineness + 1);
+}
 
 function frame(now) {
+  watchPace(now);
   update(now);
   soundTick(now);
   render3D(now);                            // 下の画面：3D の球場と選手

@@ -117,7 +117,7 @@ let lastHint = null;
 function updateHint() {
   const el = document.getElementById('hint');
   let html = '';
-  if (state === 'windup' || state === 'pitch') html = humanBats() ? '👆 画面をタップでスイング！' : 'CPUが打ちます…';
+  if (state === 'windup' || state === 'pitch') html = humanBats() ? '画面をタップでスイング！' : 'CPUが打ちます…';
   else if (state === 'result' && speed) {
     const i = pitchInfo();
     html = `<span class="pdot" style="background:${PCOLORS[PITCHES.indexOf(pitch)]}"></span>${i.pitchText}<br><span class="read">${i.readText}</span>`;

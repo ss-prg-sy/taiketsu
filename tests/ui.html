@@ -18,7 +18,7 @@
 </style>
 </head>
 <body>
-<h1>⚾ 1イニング対決：画面のテスト</h1>
+<h1>1イニング対決：画面のテスト</h1>
 <p>本物のゲーム（右）をスマホの大きさで開いて、<b>見えているボタンの上に何もかぶさっていないか</b>（指で押したらちゃんとボタンに届くか）を、<br>
 メニュー → 試合開始 → 打者 → 投手 の順にたしかめます。終わるまで10秒ほどかかります。</p>
 <div id="summary">テスト中…</div>
@@ -142,6 +142,25 @@ function check(name, ok, detail = '') { results.push({ name, ok, detail }); }
   check('ホームラン：打つ → スタンドに入ってから歓声と花火（先にバレない）',
     hr.all.join() === 'swing,crack,bigCheer,fireworks' && hr.early.join() === 'swing,crack', JSON.stringify(hr));
   check('自分の打球が捕られたら、捕る音のあとにため息', pop.all.join() === 'swing,crack,catch,groan', JSON.stringify(pop));
+  // ---- 重さ・絵文字 ----
+  g.eval("bases = [true, true, true]; state = 'aim'; play = null; render3D(performance.now())");
+  const calls = g.eval('renderer.info.render.calls');
+  const tris = g.eval('renderer.info.render.triangles');
+  check('1コマで描く量が多すぎない（回数200・三角形3万まで）', calls < 200 && tris < 30000, `${calls}回 ${tris}個`);
+  const pace = gaps => g.eval(`(() => {
+    setFineness(0); Object.assign(pace, { last: 0, gaps: [], before: 0, done: false });
+    const seen = []; let t = 0;
+    for (const gap of ${JSON.stringify(gaps)}) { for (let i = 0; i < 90; i++) watchPace(t += gap); seen.push(fineness); }
+    setFineness(0); Object.assign(pace, { last: performance.now(), gaps: [], before: 0, done: false });
+    return seen.join();
+  })()`);
+  const fast = pace([16, 16]), slow = pace([40, 20, 20]), saving = pace([33, 33, 33]);
+  check('重い機種でだけ細かさを下げ、下げても速くならなければ元にもどす', fast === '0,0' && slow === '1,1,1' && saving === '1,0,0', `${fast} / ${slow} / ${saving}`);
+  check('野手と走者がちゃんと立っている', g.eval(`fielders3.every(f => f.on) && fielderCrew.inst[0].visible && runners3.filter(f => f.on).length === 3`));
+  const files = [...g.document.querySelectorAll('script[src^="js/"]')].map(s => s.src).concat(g.location.href);
+  const texts = await Promise.all(files.map(u => fetch(u).then(r => r.text())));
+  const emoji = files.filter((u, i) => /[\u2600-\u27bf\u2b00-\u2bff\ufe0f]|[\u{1f000}-\u{1faff}]/u.test(texts[i]));
+  check('ゲームに絵文字が入っていない', emoji.length === 0, emoji.join(' '));
   check('ゲームの中でエラーが出ていない', err.length === 0, err.join(' / '));
  } catch (e) {
   check('テストが最後まで進む', false, 'とちゅうで止まった：' + e.message);

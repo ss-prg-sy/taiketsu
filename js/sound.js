@@ -99,7 +99,7 @@ const SOUNDS = {
 };
 
 // ---------------- 鳴らすしくみ ----------------
-let audio = null;          // { ac, master, ambient }。最初に画面へさわったときに作る（スマホの決まりで、さわる前は鳴らせない）
+let audio = null;          // { ac, master, ambient, murmur }。最初に画面へさわったときに作る（スマホの決まりで、さわる前は鳴らせない）
 let soundOn = true;
 try { soundOn = localStorage.getItem('taiketsu-sound') !== 'off'; } catch (e) {}   // 保存できない設定のブラウザでも動くように
 const soundLog = [];       // 鳴らした音の記録（テストで順番を確かめる）
@@ -116,7 +116,7 @@ function wakeAudio() {
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), ambient = ac.createGain();
     s.buffer = noiseOf(ac); s.loop = true; f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.7; ambient.gain.value = 0;
     s.connect(f); f.connect(ambient); ambient.connect(master); s.start();
-    audio = { ac, master, ambient };
+    audio = { ac, master, ambient, murmur: 0 };
   }
   if (audio.ac.state !== 'running' && !document.hidden) audio.ac.resume().catch(() => {});
 }
@@ -133,7 +133,7 @@ function setSound(on) {
 }
 function updateSoundBtn() {
   const b = document.getElementById('soundBtn');
-  b.textContent = soundOn ? '🔊' : '🔇';
+  b.textContent = soundOn ? '音ON' : '音OFF';
   b.setAttribute('aria-label', soundOn ? '音を消す' : '音を出す');
 }
 for (const ev of ['pointerdown', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, wakeAudio);
@@ -155,7 +155,9 @@ function crowdReact(goodForBatter, big) {
 }
 
 function soundTick(now) {
-  if (audio) audio.ambient.gain.setTargetAtTime(state === 'menu' ? 0 : 0.045, audio.ac.currentTime, 0.4);
+  // ざわめきの音量は、変わるときだけ指示する（毎フレーム指示すると、たまって重くなる）
+  const murmur = state === 'menu' ? 0 : 0.045;
+  if (audio && audio.murmur !== murmur) { audio.murmur = murmur; audio.ambient.gain.setTargetAtTime(murmur, audio.ac.currentTime, 0.4); }
   const changed = state !== heard.state;
   heard.state = state;
   if (state === 'windup') heard.mitt = false;
