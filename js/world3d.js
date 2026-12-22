@@ -68,7 +68,7 @@ const M3 = {
   dirt: new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 }),
   chalk: new THREE.MeshBasicMaterial({ color: 0xf5f2ea }),
   wall: new THREE.MeshStandardMaterial({ color: 0x1d4f4a, roughness: 0.8, side: THREE.DoubleSide }),
-  yellow: new THREE.MeshBasicMaterial({ color: 0xf2d03b }),
+  yellow: new THREE.MeshBasicMaterial({ color: 0xf2d03b, side: THREE.DoubleSide }),
 };
 function flat(geo, m, y = 0) {
   const mesh = new THREE.Mesh(geo, m);
@@ -97,18 +97,32 @@ function chalkLine(x1, z1, x2, z2, w = 0.08) {
   const len = Math.hypot(x2 - x1, z2 - z1);
   const m = flat(new THREE.PlaneGeometry(w, len), M3.chalk, 0.045);
   m.position.x = (x1 + x2) / 2; m.position.z = (z1 + z2) / 2;
-  m.rotation.z = -Math.atan2(x2 - x1, z2 - z1);
+  m.rotation.z = Math.atan2(x2 - x1, z2 - z1);
+  return m;
 }
-chalkLine(0, 0, 70, 70); chalkLine(0, 0, -70, 70);
+const foulLines = [chalkLine(0, 0, 67.8, 67.8, 0.14), chalkLine(0, 0, -67.8, 67.8, 0.14)];   // フェンス（両翼96m）まで
 for (const s of [1, -1]) {
   const x0 = s * 0.35, x1 = s * 1.55;
   chalkLine(x0, -0.9, x1, -0.9); chalkLine(x1, -0.9, x1, 0.9); chalkLine(x1, 0.9, x0, 0.9); chalkLine(x0, 0.9, x0, -0.9);
 }
-const FENCE_R = 104;
-const fence = new THREE.Mesh(new THREE.CylinderGeometry(FENCE_R, FENCE_R, 3.2, 72, 1, true, -Math.PI / 4, Math.PI / 2), M3.wall);
-fence.position.y = 1.6; scene.add(fence);
-const fenceTop = new THREE.Mesh(new THREE.CylinderGeometry(FENCE_R - 0.05, FENCE_R - 0.05, 0.18, 72, 1, true, -Math.PI / 4, Math.PI / 2), M3.yellow);
-fenceTop.position.y = 3.2; scene.add(fenceTop);
+// フェンスと同じ形（fenceR）に沿った壁。off0・off1＝下と上がフェンスから何m外か、y0〜y1＝高さ、±aMax＝広がる角度
+function wallAlongFence(off0, off1, y0, y1, aMax, mat) {
+  const N = 96, pos = [], uv = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const a = -aMax + 2 * aMax * i / N, r = fenceR(a);
+    pos.push(Math.sin(a) * (r + off0), y0, Math.cos(a) * (r + off0), Math.sin(a) * (r + off1), y1, Math.cos(a) * (r + off1));
+    uv.push(i / N, 0, i / N, 1);
+    if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); scene.add(m);
+  return m;
+}
+const fence = wallAlongFence(0, 0, 0, 3.2, Math.PI / 4, M3.wall);
+wallAlongFence(-0.05, -0.05, 3.1, 3.3, Math.PI / 4, M3.yellow);
 const crowdTex = canvasTex(512, 128, (g, w, h) => {
   g.fillStyle = '#1e2a5c'; g.fillRect(0, 0, w, h);
   const cols = ['#f2d8c0', '#e9b48f', '#f6f1e8', '#5f8fe8', '#f2c94a', '#d9536a', '#9fc0ff'];
@@ -117,9 +131,7 @@ const crowdTex = canvasTex(512, 128, (g, w, h) => {
 }, [18, 1]);
 const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTex, roughness: 1, side: THREE.DoubleSide, emissive: 0x111833 });
 for (let k = 0; k < 4; k++) {
-  const r = FENCE_R + 4 + k * 9;
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r + 3, r, 4.5, 72, 1, true, -Math.PI * 0.62, Math.PI * 1.24), crowdMat);
-  ring.position.y = 3 + k * 4; scene.add(ring);
+  wallAlongFence(4 + k * 9, 7 + k * 9, 0.75 + k * 4, 5.25 + k * 4, Math.PI * 0.62, crowdMat);
 }
 const glowTex = canvasTex(128, 128, (g, w, h) => {
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -388,12 +400,13 @@ function render3D(now) {
     }
   } else {
     let n = 0;
-    for (const [from, to, out] of play.mv) {
+    for (let j = 0; j < play.mv.length; j++) {
+      const [from, to] = play.mv[j], { arrive, outAt } = play.times[j];
       if (n >= runners3.length) break;
       const delay = from === 0 ? 0.1 : play.runDelay;
-      const u = Math.max(0, Math.min(to - from, (tw - delay) / 1.0));
-      if (out && tw > play.ballEnd) continue;
-      if (to === 4 && u >= to - from && tw - delay - (to - from) > 0.4) continue;
+      const u = Math.max(0, Math.min(to - from, (tw - delay) / play.runT));
+      if (outAt !== null && tw > outAt + 0.3) continue;            // アウトになったら少しして消える
+      if (to === 4 && u >= to - from && tw - arrive > 0.4) continue;     // ホームインしたら消える
       const pos2 = from + u, i = Math.min(3, Math.floor(pos2));
       const a = BASES_W[i], b = BASES_W[i + 1];
       const p = lerp2(a, b, pos2 - i);

@@ -3,6 +3,7 @@
 // スコアボード（UIイメージの画像に合わせた紺色のパネル）
 function drawBoard() {
   if (state === 'menu') return;
+  const view = boardView();          // 打球の決着がつくまでは、打つ前の点・走者
   const x = 64, y = 33, w = 293, h = 62;
   glossPanel(x, y, w, h, 12);
 
@@ -22,7 +23,7 @@ function drawBoard() {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd23f';
     ctx.font = 'bold 24px system-ui, sans-serif';
-    ctx.fillText(String(runs[t]), x + 120, ry + 1);
+    ctx.fillText(String(view.runs[t]), x + 120, ry + 1);
   }
   ctx.strokeStyle = 'rgba(201,211,255,.35)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(x + 24, y + 31); ctx.lineTo(x + 122, y + 31); ctx.stroke();
@@ -51,7 +52,7 @@ function drawBoard() {
   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(cx, cy + d); ctx.lineTo(cx + d, cy); ctx.lineTo(cx, cy - d); ctx.lineTo(cx - d, cy); ctx.closePath(); ctx.stroke();
   [[cx + d, cy], [cx, cy - d], [cx - d, cy]].forEach(([bx, by], i) => {
-    if (!bases[i]) return;
+    if (!view.bases[i]) return;
     ctx.save();
     ctx.translate(bx, by); ctx.rotate(Math.PI / 4);
     ctx.fillStyle = '#ffd23f';
@@ -64,8 +65,10 @@ function drawBoard() {
 function drawMessage(now, wide) {
   if (!msg || now < msgAt) return;
   const y1 = wide ? 136 : 150, y2 = wide ? 174 : 188;
+  const settled = now >= settleAt;                 // 決着がつくまでは、結果がわかる文字や色を出さない
+  const text = settled ? msg : msgEarly;
   const isHR = msg.startsWith('ホームラン');
-  const t0 = Math.max(msgAt, phaseStart);
+  const t0 = Math.max(msgAt, phaseStart, settled && msg !== msgEarly ? settleAt : 0);
   const k = Math.min(1, (now - t0) / 220);
   const pop = 1 + 0.7 * (1 - k) * (1 - k);
   const size = isHR ? 50 : 40;
@@ -74,22 +77,22 @@ function drawMessage(now, wide) {
   ctx.translate(W / 2, y1); ctx.scale(pop, pop);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `900 ${size}px system-ui, sans-serif`;
-  const w = ctx.measureText(msg).width;
+  const w = ctx.measureText(text).width;
   if (w > 390) ctx.font = `900 ${Math.floor(size * 390 / w)}px system-ui, sans-serif`;
   ctx.lineJoin = 'round';
   ctx.lineWidth = isHR ? 10 : 7; ctx.strokeStyle = '#161a36';
-  ctx.strokeText(msg, 0, 0);
+  ctx.strokeText(text, 0, 0);
   if (isHR) {
     const g = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
     g.addColorStop(0, '#fff3a0'); g.addColorStop(0.5, '#ffd23f'); g.addColorStop(1, '#ff9d2e');
     ctx.fillStyle = g;
   } else {
-    ctx.fillStyle = msgColor;
+    ctx.fillStyle = settled ? msgColor : '#fff';
   }
-  ctx.fillText(msg, 0, 0);
+  ctx.fillText(text, 0, 0);
   ctx.restore();
 
-  if (msgSub) {
+  if (msgSub && settled) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.lineJoin = 'round';

@@ -101,6 +101,17 @@ function check(name, ok, detail = '') { results.push({ name, ok, detail }); }
   check('投手の番（球種を選ぶ）になる', g.eval('state') === 'aim');
   checkButtons('投手の番');
   check('球種「フォーク」を指で押せる', tapButton('フォーク'));
+  check('3Dのフェンスの形が、打球の計算と同じ（両翼96m・センター120m）', g.eval(`(() => {
+    const p = fence.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) if (Math.abs(Math.hypot(p.getX(i), p.getZ(i)) - fenceR(Math.atan2(p.getX(i), p.getZ(i)))) > 0.01) return false;
+    return p.count > 50;
+  })()`));
+  check('ファウルラインが、本塁からフェンスの両はし（ポールの位置）まで伸びている', g.eval(`foulLines.every((m, i) => {
+    m.updateMatrixWorld();
+    const h = m.geometry.parameters.height / 2, ends = [h, -h].map(y => new V3(0, y, 0).applyMatrix4(m.matrixWorld));
+    const near = (x, z) => ends.some(e => Math.hypot(e.x - x, e.z - z) < 0.5);
+    return near(0, 0) && near(i ? -67.8 : 67.8, 67.8);
+  })`));
   check('ゲームの中でエラーが出ていない', err.length === 0, err.join(' / '));
  } catch (e) {
   check('テストが最後まで進む', false, 'とちゅうで止まった：' + e.message);

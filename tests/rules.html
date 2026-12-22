@@ -297,6 +297,50 @@ test('右投げのスライダーは右打者から逃げる向き（グラブ�
   return sl > 0 && sk < 0 ? true : `スライダー ${sl.toFixed(1)} シンカー ${sk.toFixed(1)}`;
 });
 
+// ---- 打ったあとの映像が、結果と食いちがわないか ----
+test('アウトの走者は、送球より先に塁に着かない。セーフの走者は、刺しにいった送球より先に着く', () => {
+  for (const b of ALL_BASES) for (let o = 0; o < 3; o++) for (const k of ['GO', 'FLY']) for (let i = 0; i < N; i++) {
+    playFrom(b, o, k);
+    for (let j = 0; j < play.mv.length; j++) {
+      const [from, to] = play.mv[j], { arrive, outAt } = play.times[j];
+      if (k === 'GO' && outAt !== null && arrive <= outAt) return `走者${show_(b)} ${from}→${to}：到着${arrive.toFixed(2)}秒 送球${outAt.toFixed(2)}秒`;
+      if (k === 'FLY' && outAt === null && to === 4 && arrive >= play.ballEnd) return `犠牲フライの走者${arrive.toFixed(2)}秒 返球${play.ballEnd.toFixed(2)}秒`;
+    }
+  }
+  return true;
+});
+
+test('ボールと野手はフェンスの中にとどまり、ホームランはフェンスを越えて落ちる', () => {
+  const over = ([x, y]) => Math.hypot(x, y) - fenceR(Math.atan2(x, y));     // ＋ならフェンスの外
+  for (const k of KINDS) for (let i = 0; i < N * 5; i++) {
+    playFrom([true, true, false], 0, k);
+    if (over(play.chaser.to) > 0) return `${k}：野手がフェンスの${over(play.chaser.to).toFixed(1)}m外`;
+    for (const g of play.segs) {
+      if (k === 'HR' ? over(g.to) < 5 : over(g.to) > 0) return `${k}：ボールが${over(g.to).toFixed(1)}m`;
+    }
+    if (k === 'HR') {                                                       // 壁（3.2m）の上を越えているか
+      const g = play.segs[0], d = Math.hypot(...g.to), q = (d - over(g.to)) / d;
+      if (g.h * 4 * q * (1 - q) < 3.4) return 'ホームランが壁より低い';
+    }
+  }
+  return true;
+});
+
+test('決着がつくまで、スコアボードは打つ前のまま。決着したら新しい点・アウトになる', () => {
+  for (const b of ALL_BASES) for (const k of KINDS) for (let i = 0; i < 20; i++) {
+    playFrom(b, 1, k);
+    const v = boardView();
+    if (v.outs !== 1 || v.runs[0] !== 0 || v.bases.join() !== b.join()) return `${k} 走者${show_(b)}：先に変わった`;
+    if (settleAt < msgAt - 1) return `${k}：ボールが落ちる前に決着している`;
+    if (/ゲッツー|犠牲/.test(msgEarly)) return `先に「${msgEarly}」と出る`;
+    if (resultDur < settleAt - wideAt + 1000) return `${k}：結果を見せる時間が短い`;
+    settleAt = 0;
+    const w = boardView();
+    if (w.outs !== outs || w.runs[0] !== runs[0]) return `${k}：決着しても変わらない`;
+  }
+  return true;
+});
+
 // ---------------- 結果を表示 ----------------
 const table = document.getElementById('results');
 for (const r of results) {

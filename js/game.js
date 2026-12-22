@@ -254,7 +254,8 @@ function battedBall(e) {
 }
 
 function inPlay(kind, diff, from) {
-  const before = outs;
+  const outs0 = outs;
+  before = { runs: runs.slice(), outs, bases: bases.slice() };   // 決着までスコアボードに出しておく
   const [b1, b2, b3] = bases;
   prevBases = bases.slice();
   // 打球の方向（マイナス＝レフト側、プラス＝ライト側）
@@ -323,12 +324,12 @@ function inPlay(kind, diff, from) {
       mv.push([0, 1, true]);
       title = 'ポップフライ'; col = '#ffb070';
       // インフィールドフライ：0〜1アウトで1・2塁か満塁のとき、内野のポップフライは捕らなくても打者アウト。走者は進まなくてよい
-      if (before < 2 && b1 && b2) sub = 'インフィールドフライ';
+      if (outs0 < 2 && b1 && b2) sub = 'インフィールドフライ';
       break;
     case 'GO': {
       title = `${IF_NAME[ifi]}ゴロ`; col = '#ffb070';
       mv.push([0, 1, true]);          // 打者は1塁へ走る（アウトになるかは下で決める）
-      if (before === 2) {
+      if (outs0 === 2) {
         // 2アウトなら、いちばん簡単なアウト（1塁か、押し出しのある塁）を取ってチェンジ。点は入らない
         outs = 3;
         if (b1 && chance(0.4)) { throws = [2]; mv.pop(); mv.push([0, 1], [1, 2, true]); }
@@ -395,15 +396,17 @@ function inPlay(kind, diff, from) {
   if (sub) parts.push(sub);
   if (r > 0) parts.push(`${r}点！`);
   if (outs >= 3) parts.push('スリーアウト');
-  else if (outs > before) parts.push(`${outs}アウト`);
+  else if (outs > outs0) parts.push(`${outs}アウト`);
   if (half === 1 && runs[1] > runs[0]) { parts.push('サヨナラ！'); col = '#ffd23f'; }
 
   startFlight(from, diff, kind);                // 最初の一瞬は近い視点で打球を見せる
   play = makePlay(kind, ang, ofi, ifi, mv, throws);
-  const total = 300 + Math.max(play.ballEnd, play.runEnd) * 1000 + 1200;
-  showResult(title, parts.join('　'), col, total);
+  // ホームランは花火を見せる分だけ長め。ほかは決着がついてから少しだけ
+  showResult(title, parts.join('　'), col, play.settle * 1000 + (kind === 'HR' ? 3400 : 1400));
+  msgEarly = kind === 'FLY' ? `${OF_NAME[ofi]}フライ` : title;
   wideAt = performance.now();                   // 打ったらすぐ、カメラがボールを追いかける
-  msgAt = wideAt + play.segs[0].dur * 1000;     // ボールが落ちた（捕った）ら文字を出す
+  msgAt = wideAt + play.segs[0].dur * 1000;     // ボールが落ちた（捕った）ら、まず「ショートゴロ」など
+  settleAt = wideAt + play.settle * 1000;       // 決着がついたら「ゲッツー！」「1点！」とスコアボード
 }
 
 // 引きのカメラで見せる打球・守備・ランナーの動きを作る
@@ -411,13 +414,15 @@ function makePlay(kind, ang, ofi, ifi, mv, throws) {
   const segs = [];          // ボールの動き（区間ごと）
   let chaser = null;        // ボールを追いかける野手
   let runDelay = 0.1;
+  // 塁から塁まで走る時間（秒）。ゴロは、アウトになる走者がかならず送球のあとに着く長さ
+  const runT = kind === 'GO' ? 1.8 : 1.3;
   const start = [0, 1];
   const nearOF = a => (a < -0.22 ? 0 : a > 0.22 ? 2 : 1);
   const seg = (from, to, h, dur, z0 = 0) => segs.push({ from, to, h, dur, z0 });
 
   switch (kind) {
     case 'HR': {
-      const land = polar(rand(112, 135), ang);
+      const land = polar(fenceR(ang) + rand(6, 16), ang);   // かならずフェンスを越えた所
       seg(start, land, rand(28, 36), 2.3, 1);
       chaser = { g: 'OF', i: nearOF(ang), to: polar(fenceR(ang) - 3, ang), t: 2.0 };
       break;
@@ -446,7 +451,7 @@ function makePlay(kind, ang, ofi, ifi, mv, throws) {
       const land = [OFW[ofi][0] + rand(-8, 8), OFW[ofi][1] + rand(-10, 4)];
       seg(start, land, rand(22, 30), 2.0, 1);
       chaser = { g: 'OF', i: ofi, to: land, t: 2.0 };
-      if (mv.some(m => m[0] === 3 && m[1] === 4)) seg(land, [0, 1], 4, 1.1);   // バックホーム
+      if (mv.some(m => m[0] === 3 && m[1] === 4)) seg(land, [0, 1], 4, 1.6);   // バックホーム（走者の方が少し早い）
       runDelay = 2.0;                                                          // タッチアップ
       break;
     }
@@ -470,8 +475,17 @@ function makePlay(kind, ang, ofi, ifi, mv, throws) {
     }
   }
   const ballEnd = segs.reduce((s, g) => s + g.dur, 0);
-  const runEnd = mv.reduce((m, [a, b]) => Math.max(m, runDelay + (b - a) * 1.0), 0);
-  return { segs, chaser, mv, ballEnd, runEnd, runDelay, kind };
+  // 走者ごとの時刻：arrive＝次の塁に着く、outAt＝アウトになる（ゴロは送球が塁に届いたとき、フライは捕ったとき）
+  const times = mv.map(([a, b, out]) => {
+    const arrive = b === a ? 0 : (a === 0 ? 0.1 : runDelay) + (b - a) * runT;
+    if (!out) return { arrive, outAt: null };
+    const i = kind === 'GO' ? throws.indexOf(b === 4 ? 0 : b) : -1;
+    return { arrive, outAt: segs.slice(0, i + 2).reduce((s, g) => s + g.dur, 0) };
+  });
+  // 決着：アウトが全部決まり、走者が全員止まったとき（ホームランは、スタンドに入ったとき）
+  const settle = kind === 'HR' ? segs[0].dur
+    : Math.max(segs[0].dur, ...times.map(t => (t.outAt === null ? t.arrive : t.outAt)));
+  return { segs, chaser, mv, times, ballEnd, settle, runT, runDelay, kind };
 }
 
 function addStrike(swinging) {
@@ -505,7 +519,7 @@ function addBall() {
 
 function showResult(m, sub, col, dur) {
   msg = m; msgSub = sub; msgColor = col;
-  msgAt = 0;
+  msgAt = 0; settleAt = 0; msgEarly = m;
   if (pitchLog.length) pitchLog[pitchLog.length - 1].done = true;
   resultDur = dur;
   state = 'result';
@@ -514,7 +528,7 @@ function showResult(m, sub, col, dur) {
 
 // 結果を見せ終わったら次へ
 function finishPlay() {
-  play = null; prevBases = null;
+  play = null; prevBases = null; before = null;
   if (half === 1 && runs[1] > runs[0]) { endGame(true); return; }
   if (outs >= 3) {
     if (half === 0) { startHalf(1); return; }

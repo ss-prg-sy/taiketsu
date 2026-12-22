@@ -40,6 +40,14 @@ let play = null;          // 打球・守備・ランナーの動き
 let wideAt = 0;           // 引きのカメラに切り替わる時刻
 let msgAt = 0;            // 結果の文字を出す時刻
 let prevBases = null;     // 打つ前のランナー
+let msgEarly = '';        // 決着がつくまで出しておく文字（例：犠牲フライになるまでは「レフトフライ」）
+let settleAt = 0;         // 送球や走者の決着がつく時刻。ここまでは点・アウトを出さない
+let before = null;        // 打つ前の点・アウト・走者（決着までスコアボードに出しておく）
+// スコアボードに出す点・アウト・走者。打球の決着がつくまでは、打つ前のまま
+function boardView() {
+  if (state === 'result' && play && before && performance.now() < settleAt) return before;
+  return { runs, outs, bases };
+}
 
 // グラウンドの実際の位置（メートル）。ホームが (0,0)、センター方向が +Y
 const BASES_W = [[0, 0], [19.4, 19.4], [0, 38.8], [-19.4, 19.4], [0, 0]];  // 本塁・1塁・2塁・3塁・本塁
@@ -53,7 +61,8 @@ function wp(X, Y, Z = 0) {
   return { x: 210 + X * 3.45 * s, y: 615 - Y * 3.54 - Z * 2.6, s };
 }
 function polar(d, a) { return [d * Math.sin(a), d * Math.cos(a)]; }
-function fenceR(a) { return 96 + 24 * Math.cos(a * 2); }   // 両翼96m・センター120m
+// フェンスまでの距離（a＝センターからの角度）：両翼96m・センター120m。ファウルゾーン側は96mのまま
+function fenceR(a) { return Math.abs(a) >= Math.PI / 4 ? 96 : 96 + 24 * Math.cos(a * 2); }
 
 const crowdW = [];
 const crowdWColors = ['#e74c3c', '#f1c40f', '#ecf0f1', '#3498db', '#e67e22', '#9b59b6'];
@@ -86,7 +95,7 @@ function countRows() {
   return [
     { label: 'B', n: balls, max: 3, col: '#3ddc84' },
     { label: 'S', n: strikes, max: 2, col: '#ffd23f' },
-    { label: 'O', n: outs, max: 2, col: '#ff4d4d' },
+    { label: 'O', n: boardView().outs, max: 2, col: '#ff4d4d' },
   ];
 }
 function show(id, on) { document.getElementById(id).classList.toggle('hidden', !on); }
