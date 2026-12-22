@@ -112,6 +112,36 @@ function check(name, ok, detail = '') { results.push({ name, ok, detail }); }
     const near = (x, z) => ends.some(e => Math.hypot(e.x - x, e.z - z) < 0.5);
     return near(i ? -0.94 : 0.94, 0.94) && near(i ? -67.8 : 67.8, 67.8);
   })`));
+  // ---- 音 ----
+  check('音のボタンを指で押すと消え、もう一度押すと出る', (() => {
+    const was = g.eval('soundOn'); const a = tapButton('soundBtn'); const mid = g.eval('soundOn'); const b = tapButton('soundBtn');
+    return a && b && mid === !was && g.eval('soundOn') === was;
+  })());
+  const quiet = [];
+  await Promise.all(g.eval('Object.keys(SOUNDS)').map(async name => {      // 実際に音を計算して、鳴っているか・大きすぎないかを見る
+    const ac = new g.OfflineAudioContext(1, 44100 * 5, 44100), m = ac.createGain();
+    m.gain.value = 0.55; m.connect(ac.destination);                      // ゲームと同じ音量
+    g.eval('SOUNDS')[name](ac, m, 0);
+    const d = (await ac.startRendering()).getChannelData(0); let peak = 0;
+    for (const v of d) peak = Math.max(peak, Math.abs(v));
+    window.PEAKS = { ...window.PEAKS, [name]: +peak.toFixed(2) };
+    if (peak < 0.08 || peak > 1 || Math.abs(d[d.length - 1]) > 0.01) quiet.push(`${name} 最大${peak.toFixed(2)}`);
+  }));
+  check('すべての音が聞こえる大きさで鳴り、音割れせず、鳴りっぱなしにならない', quiet.length === 0, quiet.join(' / '));
+  const order = kind => g.eval(`(() => {
+    mode = 1; half = 0; bases = [true, true, false]; outs = 0; runs = [0, 0]; state = 'pitch'; phaseStart = performance.now(); travel = 1000;
+    swingAt = null; hitFlash = null; play = null; soundTick(performance.now()); soundLog.length = 0;
+    swingAt = performance.now(); hitFlash = { t: swingAt, p: 1, clean: true };
+    inPlay('${kind}', 0, { x: HIT.x, y: HIT.y, r: 16 }); resultDur = 1e9;
+    const early = []; const T = wideAt;
+    for (let t = 0; t < 9000; t += 16) { soundTick(T + t); if (T + t < settleAt) early.splice(0, 99, ...soundLog); }
+    const all = [...soundLog]; state = 'aim'; play = null; swingAt = null; hitFlash = null;
+    return { early, all };
+  })()`);
+  const hr = order('HR'), pop = order('POP');
+  check('ホームラン：打つ → スタンドに入ってから歓声と花火（先にバレない）',
+    hr.all.join() === 'swing,crack,bigCheer,fireworks' && hr.early.join() === 'swing,crack', JSON.stringify(hr));
+  check('自分の打球が捕られたら、捕る音のあとにため息', pop.all.join() === 'swing,crack,catch,groan', JSON.stringify(pop));
   check('ゲームの中でエラーが出ていない', err.length === 0, err.join(' / '));
  } catch (e) {
   check('テストが最後まで進む', false, 'とちゅうで止まった：' + e.message);

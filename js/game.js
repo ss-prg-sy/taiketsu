@@ -281,7 +281,7 @@ function doSwing(t) {
   const eff = Math.max(0, Math.min(148, contact + 15 * (inZone ? 0 : 1) + guessBonus()));
   const kind = pitchTendency(battedBall(eff));
   const from = ballPos((t - phaseStart) / travel);
-  hitFlash = { t: performance.now(), x: from.x, y: from.y, p: (t - phaseStart) / travel, big: kind === 'HR' || kind === '2B' || kind === '3B' };
+  hitFlash = { t: performance.now(), x: from.x, y: from.y, p: (t - phaseStart) / travel, big: kind === 'HR' || kind === '2B' || kind === '3B', clean: eff <= 65 };   // clean＝芯でとらえた（音に使う。結果はまだわからない）
   if (kind === 'FOUL') {
     startFlight(from, dirDiff, 'FOUL');
     if (strikes < 2) strikes++;

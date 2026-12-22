@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>1イニング対決</title>
-<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
 <div id="wrap">
   <canvas id="c3"></canvas>
   <canvas id="c" width="420" height="640"></canvas>
+  <button id="soundBtn" aria-label="音を消す">🔊</button>
   <div id="controls">
     <div id="hint"></div>
     <div id="panel" class="hidden">
@@ -54,8 +55,8 @@
         Copyright Microsoft Corporation　/
         <a href="https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt" target="_blank" rel="noopener">Apache License 2.0</a></p>
 
-      <h2>絵・文字</h2>
-      <p>球場・選手・ボールなどの絵は、すべてプログラムで描いています（外から持ってきた画像や音は使っていません）。<br>
+      <h2>絵・音・文字</h2>
+      <p>球場・選手・ボールなどの絵は、すべてプログラムで描いています。ミットや打球、歓声などの音も、すべてプログラムで作っています（外から持ってきた画像や音は使っていません）。<br>
         文字は、スマホやパソコンに入っている文字（フォント）を使っています。</p>
 
       <h2>球種の特徴の数字について</h2>
@@ -95,14 +96,15 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/config.js?v=18"></script>
-<script src="js/state.js?v=18"></script>
-<script src="js/game.js?v=18"></script>
-<script src="js/ball.js?v=18"></script>
-<script src="js/poses.js?v=18"></script>
-<script src="js/overlay.js?v=18"></script>
-<script src="js/world3d.js?v=18"></script>
-<script src="js/hud.js?v=18"></script>
-<script src="js/main.js?v=18"></script>
+<script src="js/config.js?v=19"></script>
+<script src="js/state.js?v=19"></script>
+<script src="js/game.js?v=19"></script>
+<script src="js/ball.js?v=19"></script>
+<script src="js/poses.js?v=19"></script>
+<script src="js/overlay.js?v=19"></script>
+<script src="js/world3d.js?v=19"></script>
+<script src="js/hud.js?v=19"></script>
+<script src="js/sound.js?v=19"></script>
+<script src="js/main.js?v=19"></script>
 </body>
 </html>

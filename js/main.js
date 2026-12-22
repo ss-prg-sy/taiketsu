@@ -9,6 +9,7 @@ resize3();
 
 function frame(now) {
   update(now);
+  soundTick(now);
   render3D(now);                            // 下の画面：3D の球場と選手
   // 上の画面：スコアボードや文字（420×640 の座標で描く。何も描かないところは透明）
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
