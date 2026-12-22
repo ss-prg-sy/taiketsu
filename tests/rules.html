@@ -26,7 +26,7 @@
 <!-- ゲームの部品が使う画面の要素（テストでは見えなくてよいので隠しておく） -->
 <div class="hidden">
   <canvas id="c" width="420" height="640"></canvas>
-  <div id="panel"></div><div id="guessPanel"></div><div id="guessLabel"></div><div id="guessButtons"></div><button id="handBtn"></button>
+  <div id="menu"></div><div id="pitchLabel"></div><div id="panel"></div><div id="guessPanel"></div><div id="guessLabel"></div><div id="guessButtons"></div><button id="handBtn"></button>
   <div id="intro"></div><div id="introTitle"></div><div id="introTeam"></div><div id="introRole"></div><div id="introScore"></div>
   <div id="handoff"></div><div id="handoffTitle"></div>
   <div id="end"></div><div id="endTitle"></div><div id="endScore"></div><div id="endSub"></div>
@@ -339,6 +339,76 @@ test('決着がつくまで、スコアボードは打つ前のまま。決着�
     if (w.outs !== outs || w.runs[0] !== runs[0]) return `${k}：決着しても変わらない`;
   }
   return true;
+});
+
+// ---- CPUバッターの読み ----
+// 決まった投げ方で「裏の攻撃」を n 回ぶん自動で行い、平均の失点を出す（pick(何球目) → [球種, x, y]）
+function averageRuns(pick, n = 4000) {
+  let total = 0;
+  mode = 1; half = 1; inning = 1; pitcherHand = ['R', 'R'];
+  for (let i = 0; i < n; i++) {
+    runs = [1000, 0]; outs = 1; bases = [true, true, false]; balls = strikes = 0; batterDone = false; pitchLog = []; cpuMemo = [];
+    newBatter();
+    for (let k = 1; outs < 3 && k < 300; k++) {
+      const [pi, x, y] = pick(k);
+      swingAt = null; swungMiss = false; cpuSwingAt = null; play = null;
+      pitch = PITCHES[pi]; aim = { x: x + gauss() * 5, y: y + gauss() * 5 }; setPitchSpeed(); computeZone();
+      startWindup(); state = 'pitch'; phaseStart += WINDUP;
+      if (cpuSwingAt !== null) doSwing(cpuSwingAt);
+      if (state === 'pitch') { if (swingAt !== null) addStrike(true); else if (inZone) addStrike(false); else addBall(); }
+      if (batterDone) { balls = strikes = 0; batterDone = false; pitchLog = []; newBatter(); }
+    }
+    total += runs[1];
+  }
+  return total / n;
+}
+const pick5 = () => Math.floor(Math.random() * 5);
+const anyCourse = () => [HIT.x + rand(-0.45, 0.45) * ZW, HIT.y + rand(-0.45, 0.45) * ZH];
+const anyCorner = () => [HIT.x + (chanceHalf() ? 38 : -38), HIT.y + (chanceHalf() ? 42 : -42)];
+function chanceHalf() { return Math.random() < 0.5; }
+
+test('CPU相手に、同じ球を同じ所へ投げ続けるより、球種もコースも散らす方が点を取られにくい', () => {
+  const mixed = averageRuns(() => [pick5(), ...anyCorner()]);
+  for (const pi of [3, 4]) {
+    const same = averageRuns(() => [pi, HIT.x + 38, HIT.y + 42]);
+    if (same < mixed + 0.15) return `散らす${mixed.toFixed(2)}点 ${PITCHES[pi].name}だけ${same.toFixed(2)}点`;
+  }
+  return true;
+});
+
+test('散らして投げたときのCPUの強さは、ちょうどいい範囲（平均0.7〜1.0点）', () => {
+  const r = averageRuns(() => [pick5(), ...anyCourse()]);
+  return r > 0.7 && r < 1.0 ? true : `${r.toFixed(2)}点`;
+});
+
+test('CPUは今から来る球をのぞき見しない（覚えている球が同じなら、来る球がちがっても予想は同じ）', () => {
+  const rate = real => {
+    let n = 0;
+    for (let i = 0; i < 6000; i++) {
+      mode = 1; half = 1; strikes = 0; cpuMemo = [0, 1, 2].map(() => ({ x: HIT.x, y: HIT.y, pi: 1 }));
+      pitch = PITCHES[real]; aim = { x: HIT.x, y: HIT.y }; computeZone(); startWindup();
+      if (guess === 3) n++;
+    }
+    return n / 6000;
+  };
+  const a = rate(3), b = rate(0);
+  return Math.abs(a - b) < 0.03 ? true : `フォークが来るとき${pct(a, 1)} ストレートが来るとき${pct(b, 1)}`;
+});
+
+test('フォークを続けて見たCPUはフォークを狙い、「警戒中」と出る。新しい試合では忘れる', () => {
+  mode = 1; half = 1; strikes = 0;
+  const count = () => { let n = 0; for (let i = 0; i < 2000; i++) if (cpuGuess() === 3) n++; return n / 2000; };
+  cpuMemo = []; const fresh = count(), quiet = cpuWaryText();
+  cpuMemo = [0, 1, 2, 3].map(() => ({ x: HIT.x, y: HIT.y, pi: 3 })); const used = count(), warn = cpuWaryText();
+  startGame(1);
+  if (cpuMemo.length) return '新しい試合でも覚えている';
+  return used > fresh + 0.3 && quiet === '' && warn.includes('フォーク') ? true : `はじめ${pct(fresh, 1)} 4球のあと${pct(used, 1)} 「${warn}」`;
+});
+
+test('「シンカーのあとはフォーク」のような順番のクセも読む', () => {
+  cpuMemo = [4, 3, 4, 3, 4].map(pi => ({ x: HIT.x, y: HIT.y, pi }));
+  const o = cpuPitchOdds();
+  return o[3] > o[4] ? true : `フォーク${pct(o[3], 1)} シンカー${pct(o[4], 1)}`;
 });
 
 // ---------------- 結果を表示 ----------------

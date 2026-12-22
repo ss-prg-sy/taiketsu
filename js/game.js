@@ -8,6 +8,7 @@ function startGame(m) {
   mode = m;
   inning = 1;
   runs = [0, 0];
+  cpuMemo = [];
   show('menu', false); show('end', false);
   startHalf(0);
 }
@@ -43,6 +44,7 @@ function nextPitch() {
   selectGuess(-1);
   if (humanPitches()) {
     state = 'aim';
+    document.getElementById('pitchLabel').textContent = cpuWaryText() || '① 球種をえらぶ → ② コースを指でなぞって、離すと投球';
     show('panel', true);
   } else if (humanBats()) {
     openGuess();          // 1人用でバッターのとき：先に狙い球を選ぶ
@@ -74,20 +76,62 @@ function startBatting(spot) {
   startWindup();
 }
 
-// CPUバッターの狙い球（ストレート狙いが多め、追い込まれると狙わない）
+// ---------------- CPUバッターの読み ----------------
+// これまでに投げられた球（cpuMemo）だけから、次の球を予想する。今から来る球は見ない。
+//   新しい球ほど強く覚えている（1球さかのぼるごとに0.85倍）
+const MEMO_FADE = 0.85;
+const memoWeight = i => Math.pow(MEMO_FADE, cpuMemo.length - 1 - i);
+
+// 次に来そうな球種の割合。はじめは「ふつうの投手」の割合で考え、見た球の分だけかたよっていく
+function cpuPitchOdds() {
+  const total = PITCHES.reduce((s, p) => s + p.weight, 0);
+  const odds = PITCHES.map(p => p.weight / total * 2);
+  cpuMemo.forEach((m, i) => { odds[m.pi] += memoWeight(i); });
+  // 順番のクセ：前にも「今と同じ球のあと」に来た球は、また来そうだと考える
+  const last = cpuMemo[cpuMemo.length - 1];
+  cpuMemo.forEach((m, i) => { if (i > 0 && cpuMemo[i - 1].pi === last.pi) odds[m.pi] += memoWeight(i) * 1.5; });
+  const sum = odds.reduce((s, o) => s + o, 0);
+  return odds.map(o => o / sum);
+}
+
+// いちばん球が集まっているコースと、そのかたより具合（0〜1）
+function cpuCourseHabit() {
+  let best = null, top = 0, sum = 1;
+  cpuMemo.forEach((m, i) => {
+    sum += memoWeight(i);
+    const d = cpuMemo.reduce((s, n, j) => s + (Math.hypot(n.x - m.x, n.y - m.y) <= WAIT_NEAR ? memoWeight(j) : 0), 0);
+    if (d > top) { top = d; best = m; }
+  });
+  return { spot: best, rate: top / sum };
+}
+
+// CPUがはっきり警戒しているもの。投手の画面に出して、裏をかけるようにする（なければ空の文字）
+function cpuWaryText() {
+  if (mode !== 1 || cpuMemo.length < 3) return '';
+  const odds = cpuPitchOdds(), top = Math.max(...odds), list = [];
+  if (top >= 0.6) list.push(`「${PITCHES[odds.indexOf(top)].name}」`);
+  if (cpuCourseHabit().rate >= 0.6) list.push('いつものコース');
+  return list.length ? `⚠ CPUは${list.join('と')}を警戒中。裏をかこう` : '';
+}
+
 function cpuGuess() {
-  // 待つコース：半分くらいは張る。前の球と同じあたりを待つことも多い
+  // 待つコース：クセが見えていればそこを、見えていなければ半分くらいの確率でどこかを張る
   waitSpot = null;
-  if (Math.random() < 0.55) {
-    const last = pitchLog[pitchLog.length - 1];
-    if (last && Math.random() < 0.4) waitSpot = { x: last.x, y: last.y };
-    else waitSpot = { x: HIT.x + rand(-0.4, 0.4) * ZW, y: HIT.y + rand(-0.4, 0.4) * ZH };
+  const habit = cpuCourseHabit();
+  if (habit.spot && Math.random() < habit.rate * 1.3) {
+    waitSpot = { x: habit.spot.x + gauss() * 7, y: habit.spot.y + gauss() * 7 };
+  } else if (Math.random() < 0.4) {
+    waitSpot = { x: HIT.x + rand(-0.4, 0.4) * ZW, y: HIT.y + rand(-0.4, 0.4) * ZH };
   }
-  if (strikes === 2 && Math.random() < 0.6) return -1;
-  const r = Math.random();
-  if (r < 0.35) return 0;
-  if (r < 0.55) return -1;
-  return 1 + Math.floor(Math.random() * 4);
+  // 狙い球：自信があるほど張ってくる。追い込まれると、よほど自信がないかぎり張らない
+  const odds = cpuPitchOdds(), top = Math.max(...odds);
+  let bet = 0.5 + Math.max(0, top - 0.4) * 1.6;
+  if (strikes === 2) bet *= top >= 0.45 ? 0.85 : 0.45;
+  if (Math.random() >= bet) return -1;
+  const sharp = odds.map(o => o * o);                 // 来そうな球ほど選びやすく
+  let r = Math.random() * sharp.reduce((s, o) => s + o, 0);
+  for (let i = 0; i < sharp.length; i++) if ((r -= sharp[i]) < 0) return i;
+  return 0;
 }
 
 // 狙いが当たれば打ちやすく、外れると打ちにくい（ズレのミリ秒に足す）
@@ -192,7 +236,11 @@ function startWindup() {
   state = 'windup';
   phaseStart = performance.now() + (humanPitches() ? 0 : rand(0, 400));
   lastTrail = null;
-  if (!humanBats()) { guess = cpuGuess(); cpuDecideSwing(); }
+  if (!humanBats()) {
+    guess = cpuGuess(); cpuDecideSwing();              // 先に予想してから……
+    cpuMemo.push({ x: aim.x, y: aim.y, pi: PITCHES.indexOf(pitch) });   // ……この球を覚える
+    if (cpuMemo.length > 16) cpuMemo.shift();
+  }
   pitchLog.push({ x: aim.x, y: aim.y, pi: PITCHES.indexOf(pitch), done: false });
 }
 

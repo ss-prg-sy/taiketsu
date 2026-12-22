@@ -100,7 +100,7 @@ function chalkLine(x1, z1, x2, z2, w = 0.08) {
   m.rotation.z = Math.atan2(x2 - x1, z2 - z1);
   return m;
 }
-const foulLines = [chalkLine(0, 0, 67.8, 67.8, 0.14), chalkLine(0, 0, -67.8, 67.8, 0.14)];   // フェンス（両翼96m）まで
+const foulLines = [chalkLine(0.94, 0.94, 67.8, 67.8, 0.12), chalkLine(-0.94, 0.94, -67.8, 67.8, 0.12)];   // バッターボックスの外から始まる。   // フェンス（両翼96m）まで
 for (const s of [1, -1]) {
   const x0 = s * 0.35, x1 = s * 1.55;
   chalkLine(x0, -0.9, x1, -0.9); chalkLine(x1, -0.9, x1, 0.9); chalkLine(x1, 0.9, x0, 0.9); chalkLine(x0, 0.9, x0, -0.9);

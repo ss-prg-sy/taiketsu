@@ -19,6 +19,7 @@ const PCOLORS = ['#ffffff', '#4fd8ff', '#5ee07a', '#ff6bd5', '#ffa23f'];   // �
 let pitch = PITCHES[0], speed = 0, travel = 1000, phaseStart = 0;
 let aim = { x: HIT.x, y: HIT.y }, inZone = true, corner = false;
 let selPitch = 0;
+let cpuMemo = [];         // CPUバッターが覚えている、これまでに投げられた球（1人用。試合ごとに忘れる）
 let swingAt = null, swungMiss = false, cpuSwingAt = null;
 let flight = null;
 let msg = '', msgSub = '', msgColor = '#fff', resultDur = 1500;
